@@ -118,8 +118,9 @@ device out, because a different server means a new peer.
 
 ## Using it
 
-The top row of the menu shows the connection, and tapping it does what it says: connect,
-disconnect or sign in. You can also assign it to a gesture ("Toggle NetBird VPN").
+The top row of the menu shows the connection. Tap it to connect, disconnect or sign in.
+Assign **Toggle NetBird VPN** or **Open NetBird settings** to a KOReader gesture,
+profile or shortcut under **General**.
 KOReader remembers your choice: connected stays connected across restarts, off stays off
 with no daemon running. NetBird only runs while KOReader does. Leaving KOReader stops it,
 and it comes back the next time you open KOReader.
@@ -136,6 +137,12 @@ DNS stays off until you list a name. With it on, NetBird tries to rewrite
 `/etc/resolv.conf`. On a Kindle the rootfs is read-only, so that fails harmlessly. Where
 it is writable, such as a Kobo, NetBird rewrites the file while connected and restores it
 when it stops, or at the next start after a crash.
+
+### ZenOS Launcher and Controls
+
+Add **NetBird VPN** as a **Plugin Menu** in Launcher to open settings. Existing Launcher
+buttons for NetBird continue to work. You can also add **Toggle NetBird VPN** as an
+**Action** in Launcher or Controls.
 
 ### Connecting automatically
 

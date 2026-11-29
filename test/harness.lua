@@ -15,6 +15,7 @@ local UIManager = {
     show = function(_, widget) table.insert(shown, widget) end,
     close = function(_, widget) widget.closed = true end,
     forceRePaint = function() end,
+    broadcastEvent = function() end,
     quit = function(_, code) return code end,
 }
 
@@ -55,6 +56,9 @@ package.preload["device"] = function() return {} end
 -- falls back to the other places it looks.
 package.preload["libs/libkoreader-lfs"] = function() return { currentdir = function() return "/" end } end
 package.preload["dispatcher"] = function() return { registerAction = function() end } end
+package.preload["ui/event"] = function()
+    return { new = function(_, name) return { name = name } end }
+end
 package.preload["ui/uimanager"] = function() return UIManager end
 package.preload["ui/widget/infomessage"] = function() return widgetClass() end
 local next_input = ""

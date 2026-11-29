@@ -5,6 +5,7 @@ local OUT = os.getenv("NETBIRD_EMU_OUT")
 if not OUT then return { disabled = true } end
 
 local Device = require("device")
+local Dispatcher = require("dispatcher")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local logger = require("logger")
@@ -179,6 +180,11 @@ local function run()
     check("top row says not installed", touchmenu and item.sub_item_table[1].text_func() == "Not installed")
     shoot("menu-not-installed")
     closeMenu()
+    Dispatcher:execute{ show_netbird_settings = true }
+    local settings = top()
+    check("settings action opens NetBird from the file browser",
+        settings.item_table and settings.item_table[1].text_func() == "Not installed")
+    dismissAll()
 
     -- The real install refuses this CPU, and says so.
     nb:installNetBird()
@@ -243,9 +249,9 @@ local function run()
     dismissAll()
 
     -- A cancelled setup must not take over a later, unrelated connect.
-    nb:toggleConnection()
+    Dispatcher:execute{ toggle_netbird_vpn = true }
     sleep(1)
-    check("disconnected", not nb:isRunning())
+    check("toggle action disconnects", not nb:isRunning())
     dismissAll()
     nb:setupSignIn()
     sleep(0.5)
@@ -294,6 +300,11 @@ local function run()
     shoot("sign-in-resumed-in-reader")
     approveOnPhone()
     check("sign-in finished from the book", waitForTop(20, "NetBird connected"), topText())
+    dismissAll()
+    Dispatcher:execute{ show_netbird_settings = true }
+    settings = top()
+    check("settings action opens NetBird from the reader",
+        settings.item_table and settings.item_table[1].text_func() == "Connected")
     dismissAll()
 
     -- A TUN device that looks usable but isn't: fall back instead of failing.

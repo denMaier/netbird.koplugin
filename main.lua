@@ -2,6 +2,7 @@ local DataStorage = require("datastorage")
 local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local Dispatcher = require("dispatcher")
+local Event = require("ui/event")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local LuaSettings = require("luasettings")
@@ -90,12 +91,18 @@ function NetBirdPlugin:init()
     if self.ui and self.ui.menu then
         self.ui.menu:registerToMainMenu(self)
     end
-    Dispatcher:registerAction("toggle_netbird_vpn",
-        { category = "none", event = "ToggleNetBird", title = _("Toggle NetBird VPN"), general = true })
+    self:onDispatcherRegisterActions()
 
     self:installQuitHook()
     self:autoStart()
     self:resumeSignIn()
+end
+
+function NetBirdPlugin:onDispatcherRegisterActions()
+    Dispatcher:registerAction("toggle_netbird_vpn",
+        { category = "none", event = "ToggleNetBird", title = _("Toggle NetBird VPN"), general = true })
+    Dispatcher:registerAction("show_netbird_settings",
+        { category = "none", event = "ShowNetBirdSettings", title = _("Open NetBird settings"), general = true })
 end
 
 --- Stop NetBird whenever KOReader exits, except to restart in place. The daemon
@@ -437,6 +444,11 @@ function NetBirdPlugin:invalidateState()
     self._state_cache = nil
 end
 
+function NetBirdPlugin:notifyConnectionChanged()
+    self:invalidateState()
+    UIManager:broadcastEvent(Event:new("NetBirdConnectionChanged"))
+end
+
 --- What the top row says. It reports the connection, not the process: a daemon
 -- that is up but signed out is not connected.
 function NetBirdPlugin:connectionLabel()
@@ -532,11 +544,11 @@ function NetBirdPlugin:disconnect(message)
     self:stopLoginPolling()
     self:closeSignInQR()
     self:runScript("stop")
-    self:invalidateState()
     self:applyConnectMode(nil)
     self._after_connect = nil
     self.settings:saveSetting("want_connected", false)
     self.settings:flush()
+    self:notifyConnectionChanged()
     UIManager:show(InfoMessage:new{ text = message or _("NetBird disconnected"), timeout = 2 })
 end
 
@@ -727,6 +739,7 @@ function NetBirdPlugin:onConnected()
     -- A setup key is only needed to register, and FAT cannot protect it. Don't
     -- keep a credential lying around once it has done its job.
     os.remove(self:getSetupKeyPath())
+    self:notifyConnectionChanged()
     local after = self._after_connect
     self._after_connect = nil
     if after then
@@ -824,10 +837,10 @@ function NetBirdPlugin:uninstallNetBird()
     self:stopLoginPolling()
     self:closeSignInQR()
     self:runScript("uninstall")
-    self:invalidateState()
     self:applyConnectMode(nil)
     self.settings:saveSetting("want_connected", false)
     self.settings:flush()
+    self:notifyConnectionChanged()
     UIManager:show(InfoMessage:new{
         text = _("NetBird removed, including this device's identity.\nYou can also delete the peer from your dashboard."),
         timeout = 6,
@@ -1114,66 +1127,90 @@ function NetBirdPlugin:onDemandMenu(refresh)
     return items
 end
 
-function NetBirdPlugin:addToMainMenu(menu_items)
+function NetBirdPlugin:settingsMenuItems()
     local function refresh(touchmenu_instance)
         if touchmenu_instance and touchmenu_instance.updateItems then
             touchmenu_instance:updateItems()
         end
     end
-    menu_items.netbird = {
-        text = _("NetBird VPN"),
-        sorting_hint = "network",
-        sub_item_table = {
-            {
-                text_func = function() return self:connectionLabel() end,
-                keep_menu_open = true,
-                callback = function(touchmenu_instance)
-                    self:toggleConnection()
-                    refresh(touchmenu_instance)
-                end,
-            },
-            { text = _("Set up NetBird"), callback = function() self:setupStart() end },
-            { text = _("Status"), callback = function() self:showStatus() end },
-            {
-                text = _("Connect automatically"),
-                sub_item_table_func = function() return self:onDemandMenu(refresh) end,
-            },
-            {
-                text = _("Advanced"),
-                sub_item_table = {
-                    { text = _("Scan QR code"), callback = function() self:startQRLogin() end },
-                    { text = _("Use a setup key"), callback = function() self:configureSetupKey() end },
-                    {
-                        text_func = function()
-                            return _("Management server") .. ": " .. self:getManagementUrl()
-                        end,
-                        callback = function() self:configureManagementUrl() end,
-                    },
-                    {
-                        text_func = function()
-                            local names = self.settings:readSetting("hostnames")
-                            return _("Domain resources") .. ": " .. (names or _("none"))
-                        end,
-                        enabled_func = function() return self:desiredMode() == "tun" end,
-                        callback = function() self:configureHostnames() end,
-                    },
-                    {
-                        text = _("Force userspace mode"),
-                        help_text = _("Use this if TUN is unstable on your device. Takes effect on the next start."),
-                        keep_menu_open = true,
-                        checked_func = function() return self.settings:isTrue("force_userspace") end,
-                        callback = function(touchmenu_instance)
-                            self.settings:flipNilOrFalse("force_userspace")
-                            self.settings:flush()
-                            refresh(touchmenu_instance)
-                        end,
-                    },
-                    { text = _("Install/Update NetBird"), callback = function() self:installNetBird() end },
-                    { text = _("Uninstall NetBird"), callback = function() self:confirmUninstall() end },
+    return {
+        {
+            text_func = function() return self:connectionLabel() end,
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                self:toggleConnection()
+                refresh(touchmenu_instance)
+            end,
+        },
+        { text = _("Set up NetBird"), callback = function() self:setupStart() end },
+        { text = _("Status"), callback = function() self:showStatus() end },
+        {
+            text = _("Connect automatically"),
+            sub_item_table_func = function() return self:onDemandMenu(refresh) end,
+        },
+        {
+            text = _("Advanced"),
+            sub_item_table = {
+                { text = _("Scan QR code"), callback = function() self:startQRLogin() end },
+                { text = _("Use a setup key"), callback = function() self:configureSetupKey() end },
+                {
+                    text_func = function()
+                        return _("Management server") .. ": " .. self:getManagementUrl()
+                    end,
+                    callback = function() self:configureManagementUrl() end,
                 },
+                {
+                    text_func = function()
+                        local names = self.settings:readSetting("hostnames")
+                        return _("Domain resources") .. ": " .. (names or _("none"))
+                    end,
+                    enabled_func = function() return self:desiredMode() == "tun" end,
+                    callback = function() self:configureHostnames() end,
+                },
+                {
+                    text = _("Force userspace mode"),
+                    help_text = _("Use this if TUN is unstable on your device. Takes effect on the next start."),
+                    keep_menu_open = true,
+                    checked_func = function() return self.settings:isTrue("force_userspace") end,
+                    callback = function(touchmenu_instance)
+                        self.settings:flipNilOrFalse("force_userspace")
+                        self.settings:flush()
+                        refresh(touchmenu_instance)
+                    end,
+                },
+                { text = _("Install/Update NetBird"), callback = function() self:installNetBird() end },
+                { text = _("Uninstall NetBird"), callback = function() self:confirmUninstall() end },
             },
         },
     }
 end
+
+function NetBirdPlugin:addToMainMenu(menu_items)
+    menu_items.netbird = {
+        text = _("NetBird VPN"),
+        sorting_hint = "network",
+        sub_item_table = self:settingsMenuItems(),
+    }
+end
+
+-- KOReader actions and launchers can open the same settings without menu navigation.
+function NetBirdPlugin:onShowNetBirdSettings()
+    local TouchMenu = require("ui/widget/touchmenu")
+    local Screen = require("device").screen
+    local items = self:settingsMenuItems()
+    items.icon = "appbar.settings"
+    UIManager:show(TouchMenu:new{
+        width = Screen:getWidth(),
+        tab_item_table = { items },
+        covers_header = true,
+        onNetBirdConnectionChanged = function(menu)
+            menu:updateItems()
+        end,
+    })
+    return true
+end
+
+-- ZenOS and other launchers can discover the standard plugin opening method.
+NetBirdPlugin.open = NetBirdPlugin.onShowNetBirdSettings
 
 return NetBirdPlugin
