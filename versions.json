@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "tag_name": "v0.2.0",
+      "name": "v0.2.0",
+      "assets": [
+        {
+          "name": "netbird.koplugin-v0.2.0.zip",
+          "url": "https://github.com/denMaier/netbird.koplugin/releases/download/v0.2.0/netbird.koplugin-v0.2.0.zip",
+          "size": 27811,
+          "digest": "sha256:9f8f90aa49d9b06f57054b88fb42372c00687e2a2c47cd16b5a4a53d67e48d67"
+        }
+      ]
+    },
+    {
       "tag_name": "v0.1.4",
       "name": "v0.1.4",
       "assets": [
